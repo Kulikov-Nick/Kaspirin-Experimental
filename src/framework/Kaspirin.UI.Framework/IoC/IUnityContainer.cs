@@ -537,6 +537,10 @@ public interface IUnityContainer : IDisposable
     /// <remarks>
     ///     If the type <typeparamref name="TTo" /> and <typeparamref name="TFrom" /> were not previously
     ///     registered in the container, then this method works as <see cref="RegisterType{TFrom, TTo}()" />.
+    ///     <para />
+    ///     A registration can only be overridden until it is resolved for the first time. Since the
+    ///     <typeparamref name="TFrom" /> registration is shared with the registration of its target type,
+    ///     resolving that target type makes the <typeparamref name="TFrom" /> registration resolved as well.
     /// </remarks>
     /// <typeparam name="TFrom">
     ///     The registered source type.
@@ -547,6 +551,9 @@ public interface IUnityContainer : IDisposable
     /// <returns>
     ///     The current instance is <see cref="IUnityContainer" />.
     /// </returns>
+    /// <exception cref="GuardException">
+    ///     It is thrown if the registration for the type <typeparamref name="TFrom" /> has already been resolved.
+    /// </exception>
     IUnityContainer OverrideType<TFrom, TTo>() where TTo : TFrom;
 
     /// <summary>
@@ -555,6 +562,10 @@ public interface IUnityContainer : IDisposable
     /// <remarks>
     ///     If the type <typeparamref name="TTo" /> and <typeparamref name="TFrom" /> have not previously
     ///     been registered in the container, then this method works as <see cref="RegisterType{TFrom, TTo}(LifetimeType)" />.
+    ///     <para />
+    ///     A registration can only be overridden until it is resolved for the first time. Since the
+    ///     <typeparamref name="TFrom" /> registration is shared with the registration of its target type,
+    ///     resolving that target type makes the <typeparamref name="TFrom" /> registration resolved as well.
     /// </remarks>
     /// <typeparam name="TFrom">
     ///     The registered source type.
@@ -568,6 +579,9 @@ public interface IUnityContainer : IDisposable
     /// <returns>
     ///     The current instance is <see cref="IUnityContainer" />.
     /// </returns>
+    /// <exception cref="GuardException">
+    ///     It is thrown if the registration for the type <typeparamref name="TFrom" /> has already been resolved.
+    /// </exception>
     IUnityContainer OverrideType<TFrom, TTo>(LifetimeType lifetimeType) where TTo : TFrom;
 
     /// <summary>

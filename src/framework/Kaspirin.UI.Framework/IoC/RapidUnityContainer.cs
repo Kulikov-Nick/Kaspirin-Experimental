@@ -71,7 +71,7 @@ public sealed class RapidUnityContainer : IUnityContainer
                 lock (_dependencyBags)
                 {
                     _dependencyBags
-                       .Where(o => o.Value is ContainerControlledDependencyBag { HasValue: true } or ContainerControlledInstanceDependencyBag)
+                       .Where(o => o.Value is ContainerControlledDependencyBag { IsResolved: true } or ContainerControlledInstanceDependencyBag)
                        .Where(o => o.Key.Type.IsClass)
                        .Select(o => o.Value.Resolve())
                        .OfType<IDisposable>()
@@ -293,15 +293,29 @@ public sealed class RapidUnityContainer : IUnityContainer
     /// <inheritdoc cref="IUnityContainer.OverrideType{TFrom, TTo}(LifetimeType)"/>
     public IUnityContainer OverrideType<TFrom, TTo>(LifetimeType lifetimeType) where TTo : TFrom
     {
-        var type = typeof(TFrom);
+        var fromType = typeof(TFrom);
+        var toType = typeof(TTo);
 
-        if (IsTypeRegistered(type))
+        var fromDependencyKey = new DependencyKey(fromType, Default.String);
+
+        if (_dependencyBags.TryGetValue(fromDependencyKey, out var fromDependencyBag))
         {
-            _dependencyBags.TryRemove(new DependencyKey(type, Default.String), out _);
+            Guard.Assert(!fromDependencyBag.IsResolved,
+                $"Dependency with type {fromType} and name \"{Default.String}\" can't be overridden because it has already been resolved");
+
+            _dependencyBags.TryRemove(fromDependencyKey, out _);
         }
 
-        RegisterType<TFrom, TTo>(lifetimeType);
-        _overrides.Add(type);
+        if (IsTypeRegistered(toType))
+        {
+            MapInterface<TFrom, TTo>();
+        }
+        else
+        {
+            RegisterType<TFrom, TTo>(lifetimeType);
+        }
+
+        _overrides.Add(fromType);
         return this;
     }
 
@@ -745,6 +759,8 @@ public sealed class RapidUnityContainer : IUnityContainer
 
     private interface IDependencyBag
     {
+        bool IsResolved { get; }
+
         object Resolve(params ResolverOverride[] resolverOverrides);
     }
 
@@ -755,10 +771,17 @@ public sealed class RapidUnityContainer : IUnityContainer
             _instance = instance;
         }
 
+        public bool IsResolved => _isResolved;
+
         public object Resolve(params ResolverOverride[] resolverOverrides)
-            => _instance;
+        {
+            _isResolved = true;
+
+            return _instance;
+        }
 
         private readonly object _instance;
+        private volatile bool _isResolved;
     }
 
     private sealed class ExternallyControlledInstanceDependencyBag : IDependencyBag
@@ -768,11 +791,20 @@ public sealed class RapidUnityContainer : IUnityContainer
             _instanceRef = new WeakReference(instance);
         }
 
+        public bool IsResolved => _isResolved;
+
         public object Resolve(params ResolverOverride[] resolverOverrides)
-            => _instanceRef.Target
+        {
+            var instance = _instanceRef.Target
                 ?? throw new ResolutionFailedException("Failed to provide external object because it was destroyed");
 
+            _isResolved = true;
+
+            return instance;
+        }
+
         private readonly WeakReference _instanceRef;
+        private volatile bool _isResolved;
     }
 
     private sealed class ContainerControlledDependencyBag : IDependencyBag
@@ -781,6 +813,8 @@ public sealed class RapidUnityContainer : IUnityContainer
         {
             _valueFactory = valueFactory;
         }
+
+        public bool IsResolved => _value is not null;
 
         public object Resolve(params ResolverOverride[] resolverOverrides)
         {
@@ -797,8 +831,6 @@ public sealed class RapidUnityContainer : IUnityContainer
             return _value;
         }
 
-        public bool HasValue => _value is not null;
-
         private object? _value;
 
         private readonly IValueFactory _valueFactory;
@@ -811,6 +843,8 @@ public sealed class RapidUnityContainer : IUnityContainer
             _valueFactory = valueFactory;
         }
 
+        public bool IsResolved => _isResolved;
+
         public object Resolve(params ResolverOverride[] resolverOverrides)
         {
             var target = _weakReference.Target;
@@ -822,11 +856,14 @@ public sealed class RapidUnityContainer : IUnityContainer
                 }
             }
 
+            _isResolved = true;
+
             return target;
         }
 
         private readonly IValueFactory _valueFactory;
         private readonly WeakReference _weakReference = new(null);
+        private volatile bool _isResolved;
     }
 
     private sealed class TransientDependencyBag : IDependencyBag
@@ -836,10 +873,19 @@ public sealed class RapidUnityContainer : IUnityContainer
             _valueFactory = valueFactory;
         }
 
+        public bool IsResolved => _isResolved;
+
         public object Resolve(params ResolverOverride[] resolverOverrides)
-            => _valueFactory.Resolve(resolverOverrides);
+        {
+            var value = _valueFactory.Resolve(resolverOverrides);
+
+            _isResolved = true;
+
+            return value;
+        }
 
         private readonly IValueFactory _valueFactory;
+        private volatile bool _isResolved;
     }
 
     private sealed class OpenGenericTypeDependencyBag : IDependencyBag
@@ -856,6 +902,8 @@ public sealed class RapidUnityContainer : IUnityContainer
         public LifetimeType LifetimeType { get; }
 
         public InjectionMember[] InjectionMembers { get; }
+
+        bool IDependencyBag.IsResolved => false;
 
         object IDependencyBag.Resolve(params ResolverOverride[] resolverOverrides)
             => throw new InvalidOperationException($"Can't create instance of open generic type. '{Type.FullName}'.");

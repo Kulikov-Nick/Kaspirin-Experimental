@@ -48,6 +48,12 @@ public sealed class LimitedTaskSchedulerTests
     }
 
     [TestMethod]
+    public void RejectsOneAboveMaximumConcurrency()
+    {
+        ForbiddenCountTasks(1_000_001);
+    }
+
+    [TestMethod]
     public void OverflowAllowedTasks()
     {
         ForbiddenCountTasks(int.MaxValue);
